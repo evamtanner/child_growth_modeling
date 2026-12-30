@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_double_logistic_growth",
+  "source_file": "SAS Code for Individual Nonlinear Growth Model.sas",
+  "source_blob_sha": "14c02429bb52a2d412135310739db0f64f3dd0c7",
+  "source_commit": "416c571edd9295ec2e68f4bd5854fb24a789a78c",
+  "notes": "Individual double-logistic growth model (PROC NLIN + SGPLOT) run unmodified; a small simulated growth_data_long (2 children) is prepended since the repo has no data."
+}

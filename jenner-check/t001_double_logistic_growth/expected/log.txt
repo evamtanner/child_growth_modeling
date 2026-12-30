@@ -1,0 +1,142 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* Sample data standing in for growth_data_long: 2 children, weight (kg) by age (months) */
+5          data growth_data_long;
+6          	call streaminit(42);
+7          	do id = 1 to 2;
+8          		a = 9 + id*0.5; b = 0.5; d1 = 3 + id*0.3; b2 = 0.05; d2 = 30 + 5*id;
+9          		do age_mo = 0, 1, 3, 6, 9, 12, 18, 24, 36, 48, 60;
+10         			weight_kg = a/(1+exp(-b*(age_mo-d1))) + (40-a)/(1+exp(-b2*(age_mo-d2))) + 0.15*rand('normal');
+11         			output;
+12         		end;
+13         	end;
+14         	keep id age_mo weight_kg;
+15         run;
+
+NOTE: The data set WORK.GROWTH_DATA_LONG has 22 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+16
+17         /*******************************************************************************************************
+18         SAS Code to Implement Double Logistic Model for Individual Characterizing Child Growth Trajectories
+19         ** Starting values specified for infant and child growth
+20         ** Different model confidgurations & starting values necessary depending on available growth data
+21         *******************************************************************************************************/
+22
+23         /*Create more data points for plotting predicted values*/
+24         data one_obs;
+25         	set growth_data_long; /*data in long format*/
+26         	if age_mo = 0; /*select each child once*/
+27         	keep id;
+28         	run;
+
+NOTE: There were 22 observations read from the data set WORK.GROWTH_DATA_LONG.
+NOTE: The data set WORK.ONE_OBS has 2 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+29         data for_plot;
+30         	set one_obs;
+31         	do age_mo = 0.5 to 66.5 by 2; /*unobserved ages to predict weight*/
+32         		output;
+33         	end;
+34         	keep id age_mo;
+35         	run;
+
+NOTE: There were 2 observations read from the data set WORK.ONE_OBS.
+NOTE: The data set WORK.FOR_PLOT has 68 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+36         data nlin_1; /*label since may need multiple runs*/
+37         	set growth_data_long for_plot;
+38         	run;
+
+NOTE: There were 22 observations read from the data set WORK.GROWTH_DATA_LONG.
+NOTE: There were 68 observations read from the data set WORK.FOR_PLOT.
+NOTE: The data set WORK.NLIN_1 has 90 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+39         proc sort data=nlin_1;
+40         by id age_mo;
+41         run;
+NOTE: There were 90 observations read from the data set WORK.NLIN_1.
+NOTE: The data set WORK.NLIN_1 has 90 observations and 3 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         /*Double logistic model*/
+44         proc nlin data=nlin_1 noitprint maxiter=500 outest=betas_1 /*obtain SSE*/;
+45         	by id;
+46         	/*Specify starting values in kg and months*/;
+47         	parms a1 = 6 to 12 by 0.5 /*1st weight plateau between 6-12 kg*/
+48         		  b1 = 0.1 to 1 by 0.1 /*infant velocity should be near 9 kg per 12 months*/
+49         		  del1 = 1 to 11 by 1 /*infant peak velocity before 1 year*/
+50                   b2 = 0.1 to 1 by 0.1 /*slower mid-childhood velocity*/
+51         		  del2 = 10 to 100 by 20; /*unknown mid-childhood velocity timing*/
+52            	H=40; /*fixed mid-childhood weight plateau to reduce #estimated parameters*/
+53            	t=age_mo;
+54         	/*double logistic model*/
+55            	mu = a1/(1+exp(-b1*(t-del1))) + (H-a1)/(1+exp(-b2*(t-del2)));
+56         	/*first derivative for velocity*/
+57         	dmu_dt = -a1*(1+exp(-b1*(t-del1)))**(-2)*exp(-b1*(t-del1))*(-b1) +
+58                 	   -(H-a1)*(1+exp(-b2*(t-del2)))**(-2)*exp(-b2*(t-del2))*(-b2);
+59         	model weight_kg = mu;
+60             id dmu_dt; /*reconstruct weight velocities*/
+61            	output out=pred_1 p=pred; /*weight predictions*/
+62         	ods output ParameterEstimates=param_1 /*growth parameter estimates*/
+63              		   ConvergenceStatus=conv_1; /*log of convergence info*/
+64            	run; quit;
+NOTE: The data set WORK.CONV_1 has 2 observations and 3 variables.
+NOTE: The data set WORK.PARAM_1 has 10 observations and 6 variables.
+NOTE: PROCEDURE NLIN used (Total process time):
+      real time           3.20 seconds
+      cpu time            3.18 seconds
+      
+
+65         data sse_1; /*=500 iterations so delete to free computer space*/
+66         	set betas_1;
+67         	if _TYPE_ ^= 'FINAL' then delete;
+68         	keep id _SSE_;
+69         	run;
+
+NOTE: There were 100 observations read from the data set WORK.BETAS_1.
+NOTE: The data set WORK.SSE_1 has 0 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+70
+71         /*Plot Individual Trajectories*/
+72         proc sgplot data=pred_1;
+73            by id;
+74            scatter y=weight_kg x=age_mo / markerattrs=(symbol=circlefilled color=black size=10);
+75            series y=pred x=age_mo / lineattrs=(pattern=solid thickness=3 color=black);
+76            series y=dmu_dt x=age_mo / y2axis lineattrs=(pattern=shortdash thickness=3 color=black);
+77            yaxis minor label="Weight (kg)";
+78            y2axis minor label="Weight Velocity (kg/month)";
+79            xaxis minor label="Age (months)";
+80            run; quit;
+NOTE: Listing image output written to ./ods_output/sgplot.svg.
+NOTE: Listing image output written to ./ods_output/sgplot1.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.14 seconds
+      cpu time            0.12 seconds
+      
+

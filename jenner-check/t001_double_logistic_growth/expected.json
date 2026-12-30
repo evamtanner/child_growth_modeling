@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-30T04:44:21.773128Z",
+  "_captured_run_id": "r_83977c48bbe045c196f3721505ff115f",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.GROWTH_DATA_LONG has 22 observations and 3 variables.",
+    "NOTE: The data set WORK.NLIN_1 has 90 observations and 3 variables.",
+    "NOTE: The data set WORK.PARAM_1 has 10 observations and 6 variables.",
+    "NOTE: PROCEDURE SGPLOT used"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
